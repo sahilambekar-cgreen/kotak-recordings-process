@@ -4,6 +4,7 @@ recordings_ui/uploads/
 *.xlsx
 *.xls
 *.xlsm
+*.xlsb
 *.csv
 
 # Machine-specific settings (app.py has the same defaults).

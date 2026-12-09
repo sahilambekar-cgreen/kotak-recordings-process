@@ -5,7 +5,7 @@ Run:  python app.py    then open http://127.0.0.1:5000
 Stage 1 (Fill)     : empty Recording_Path cells get an S3 link from the NC pool.
 Stage 2 (Download) : every Recording_Path is fetched into a per-product tree.
 
-TW, CC and PL keep entirely separate uploads, sheets, jobs and output folders.
+TW, CC, PL and Bandhan keep entirely separate uploads, sheets, jobs and output folders.
 """
 
 import io
@@ -34,6 +34,7 @@ DEFAULT_CONFIG = {
     "output_tw": os.path.join(BASE_DIR, "Downloaded_Recordings", "TW"),
     "output_cc": os.path.join(BASE_DIR, "Downloaded_Recordings", "CC"),
     "output_pl": os.path.join(BASE_DIR, "Downloaded_Recordings", "PL"),
+    "output_bandhan": os.path.join(BASE_DIR, "Downloaded_Recordings", "Bandhan"),
     "workers": 10,
     "retries": 3,
     "timeout": 60,
@@ -70,7 +71,7 @@ def output_root(cfg, product):
 
 
 def product_of(body):
-    """TW, CC or PL. The upload token carries it, so /api/inspect need not send it."""
+    """TW, CC, PL or BANDHAN. The upload token carries it, so /api/inspect need not send it."""
     return body.get("product") or (body.get("token") or "").split(":", 1)[0] or "TW"
 
 
@@ -115,7 +116,7 @@ def api_upload():
         return jsonify({"error": "No file received."}), 400
     if not file.filename.lower().endswith(sheets.EXTENSIONS):
         return jsonify(
-            {"error": "Please upload an .xlsx, .xlsm, .xls or .csv file."}
+            {"error": "Please upload an .xlsx, .xlsm, .xls, .xlsb or .csv file."}
         ), 400
 
     safe = os.path.basename(file.filename)
@@ -130,6 +131,34 @@ def api_upload():
     token = f"{product}:{safe}"
     UPLOADS[token] = saved
     return jsonify({"token": token, "filename": safe, "sheets": names})
+
+
+@app.route("/api/sample", methods=["POST"])
+def api_sample():
+    """Take N random rows of the loaded sheet into a new workbook, which then
+    stands in for the upload in steps 2 and 3."""
+    body = request.get_json(force=True)
+    path = UPLOADS.get(body.get("token"))
+    if not path:
+        return jsonify({"error": "Upload the workbook again."}), 400
+    try:
+        out = sheets.sample(path, body["sheet"], int(body["rows"]), UPLOAD_DIR)
+    except (ValueError, TypeError) as e:
+        return jsonify({"error": str(e)}), 400
+
+    name = os.path.basename(out)
+    token = f"{product_of(body)}:{name}"
+    UPLOADS[token] = out
+    return jsonify({"token": token, "filename": name, "sheets": sheets.sheet_names(out)})
+
+
+@app.route("/api/workbook")
+def api_uploaded_workbook():
+    """Download a workbook this run created or received, by its token."""
+    path = UPLOADS.get(request.args.get("token", ""))
+    if not path or not os.path.isfile(path):
+        return jsonify({"error": "Unknown workbook."}), 404
+    return send_file(path, as_attachment=True)
 
 
 @app.route("/api/inspect", methods=["POST"])

@@ -28,7 +28,7 @@ applied in sheets.load(), so all three routes get it.
 
 import pandas as pd
 
-from .naming import is_time_only
+from .naming import as_text, is_time_only
 
 DATE = "date"
 TIME = "time"
@@ -110,33 +110,21 @@ def _pick(kinds, wanted, preference):
     return candidates[0] if candidates else None
 
 
-# Shape C -- the raw Ozonetel CDR (Kotak PL CDR). Plain renames:
+# Shape C -- the raw Ozonetel CDR (Kotak PL, Bandhan JLG). Plain renames:
 _CDR_RENAMES = {
     "Recording URL": "Recording_Path",
     "Caller No": "phone_number",
-    "UUI": "customer_id",   # the SPLN... account id; blank on manual dials
+    "UUI": "customer_id",   # the account id; blank on manual dials
 }
-# The CDR's DID sits in a different column per day: days are pasted together
-# with the trailing columns shifted by one. The per-call DID is the last
-# phone-number-sized value in this tail; the constant trunk number sits before it.
-_CDR_DID_TAIL = ["DynamicDid", "DID", "Dial Count", "Dial DID", "Unnamed: 39"]
+# Excel's day zero. An .xlsb CDR stores Call Date as a day count (46296) and
+# Start Time as a fraction of a day (0.7525) instead of real dates.
+_EXCEL_EPOCH = "1899-12-30"
 
 
-def _digits(value):
-    if pd.isna(value):
-        return ""
-    if isinstance(value, float):
-        value = int(value)
-    return "".join(ch for ch in str(value) if ch.isdigit())
-
-
-def _cdr_did(row):
-    for value in reversed(row.tolist()):
-        digits = _digits(value)
-        if len(digits) >= 10:
-            # 918040101910 -> 8040101910, matching did_no in the other books.
-            return digits[-10:]
-    return ""
+def _did(value):
+    # 918040101910 -> 8040101910, matching did_no in the other books.
+    digits = "".join(ch for ch in as_text(value) if ch.isdigit()) if pd.notna(value) else ""
+    return digits[-10:]
 
 
 def _from_cdr(df):
@@ -145,10 +133,22 @@ def _from_cdr(df):
         return df, {}
     df = df.rename(columns=_CDR_RENAMES)
     mapping = {new: old for old, new in _CDR_RENAMES.items()}
-    tail = [c for c in _CDR_DID_TAIL if c in df.columns]
-    if "did_no" not in df.columns and tail:
-        df["did_no"] = df[tail].apply(_cdr_did, axis=1)
-        mapping["did_no"] = " / ".join(tail)
+
+    for col in ("customer_id", "phone_number"):
+        df[col] = df[col].map(as_text).astype(object)
+
+    if pd.api.types.is_numeric_dtype(df.get("Call Date")):
+        df["Call Date"] = pd.to_datetime(df["Call Date"], unit="D", origin=_EXCEL_EPOCH)
+    if pd.api.types.is_numeric_dtype(df.get("Start Time")):
+        seconds = (df["Start Time"] * 86400).round()
+        df["Start Time"] = pd.to_datetime(seconds, unit="s").dt.strftime("%H:%M:%S")
+
+    # The per-call DID is DynamicDid; when that is empty (manual dials, or the
+    # Kotak PL days whose tail columns are shifted by one) it is in DID.
+    if "did_no" not in df.columns and "DID" in df.columns:
+        per_call = df["DynamicDid"] if "DynamicDid" in df.columns else df["DID"]
+        df["did_no"] = per_call.where(per_call.notna(), df["DID"]).map(_did)
+        mapping["did_no"] = "DynamicDid / DID"
     return df, mapping
 
 

@@ -1,5 +1,8 @@
 """Loading and pre-flight inspection of an uploaded workbook."""
 
+import os
+from datetime import datetime
+
 import pandas as pd
 
 from . import headers, pool
@@ -7,10 +10,11 @@ from .naming import (
     IDENTITY_COLUMNS,
     REQUIRED_COLUMNS,
     build_filenames,
+    needs_disposition,
 )
 
 
-EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".csv")
+EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".csv")
 
 # A CSV has no sheets; this stands in so the sheet picker and the filled
 # workbook's tab name still have something to show.
@@ -36,11 +40,41 @@ def sheet_names(path):
     return pd.ExcelFile(path).sheet_names
 
 
+def read(path, sheet):
+    """A sheet exactly as the file has it."""
+    return read_csv(path) if is_csv(path) else pd.read_excel(path, sheet_name=sheet)
+
+
+def sample(path, sheet, rows, out_dir):
+    """Write `rows` randomly chosen rows of a sheet to a new workbook. Returns its path.
+
+    Rows with no account id (a blank UUI / customer_id) are never picked: their
+    filenames would have no account number. Rows are copied unchanged and kept
+    in their original order, so the sample loads exactly as the source would.
+    """
+    df = read(path, sheet)
+    id_col = next((c for c in ("UUI", "customer_id") if c in df.columns), None)
+    if id_col:
+        df = df[~df[id_col].map(is_blank)]
+    if not 0 < rows <= len(df):
+        raise ValueError(
+            f"Pick between 1 and {len(df):,} rows -- that is how many have "
+            f"{'a ' + id_col if id_col else 'data'}."
+        )
+    picked = df.sample(n=rows).sort_index()
+
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    base = os.path.splitext(os.path.basename(path))[0]
+    out_path = os.path.join(out_dir, f"{base}__random{rows}_{stamp}.xlsx")
+    picked.to_excel(out_path, sheet_name=str(sheet)[:31], index=False)
+    return out_path
+
+
 def load(path, sheet):
     """Read a sheet and put its date/time columns where the rest of the code
     expects them. The mapping rides along in .attrs so inspect() can report it;
     pandas carries .attrs through the .copy() that fill and download do."""
-    df = read_csv(path) if is_csv(path) else pd.read_excel(path, sheet_name=sheet)
+    df = read(path, sheet)
     df, mapping = headers.normalize(df)
     df.attrs["header_mapping"] = mapping
     return df
@@ -79,7 +113,8 @@ def resolve_kinds(paths, tone_index):
 
 def inspect(df, tone_folder, product):
     """Pre-flight report for a sheet: what's there, what's missing, what collides."""
-    missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+    required = REQUIRED_COLUMNS + (["Disposition"] if needs_disposition(product) else [])
+    missing = [c for c in required if c not in df.columns]
     report = {
         "rows": int(len(df)),
         "columns": list(df.columns),

@@ -428,6 +428,8 @@ select:focus, input:focus {
 }
 input[type=text] { width: 100%; }
 .sheetSelect { min-width: 230px; }
+.sampleRow { flex-wrap: wrap; }
+.sampleRows { width: 150px; }
 
 /* ----------------------------------------------------------- progress -- */
 

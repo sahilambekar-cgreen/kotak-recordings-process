@@ -1,7 +1,7 @@
 /* Kotak recording pipeline - front end.
-   Independent product panels (TW, CC, PL) driving the same three-step flow. */
+   Independent product panels (TW, CC, PL, BANDHAN) driving the same three-step flow. */
 
-const PRODUCTS = { TW: "Two-Wheeler", CC: "Credit Card", PL: "Personal Loan" };
+const PRODUCTS = { TW: "Two-Wheeler", CC: "Credit Card", PL: "Personal Loan", BANDHAN: "Bandhan Bank" };
 const outputKey = (product) => `output_${product.toLowerCase()}`;
 const state = {};        // product -> { token, sheet, report }
 let config = null;
@@ -112,6 +112,7 @@ function wirePanel(panel, product) {
   input.onchange = () => input.files[0] && upload(panel, product, input.files[0]);
 
   $(".sheetSelect", panel).onchange = (e) => inspect(panel, product, e.target.value);
+  $(".sampleBtn", panel).onclick = () => takeSample(panel, product);
   $(".fillBtn", panel).onclick = () => startFill(panel, product);
   $(".dlBtn", panel).onclick = () => startDownload(panel, product);
 }
@@ -130,24 +131,66 @@ async function upload(panel, product, file) {
 
   try {
     const data = await api("/api/upload", { method: "POST", body });
-    state[product].token = data.token;
-
-    $(".dropTitle", drop).textContent = data.filename;
-    $(".dropSub", drop).textContent = "Click to choose a different workbook";
-
-    const select = $(".sheetSelect", panel);
-    select.innerHTML = data.sheets
-      .map((s) => `<option value="${s}">${s}</option>`)
-      .join("");
-    $(".sheetRow", panel).classList.remove("hidden");
-    $(".sheetPill", panel).textContent =
-      data.sheets.length > 1 ? `${data.sheets.length} sheets` : "";
-
-    inspect(panel, product, data.sheets[0]);
+    $(".getSample", panel).classList.add("hidden");
+    showWorkbook(panel, product, data);
   } catch (err) {
     $(".dropTitle", drop).textContent = "Drop the sheet here";
     $(".dropSub", drop).textContent = err.message;
     setChip(panel, "Upload failed", "bad");
+  }
+}
+
+/* Make a workbook -- uploaded or sampled -- the one steps 2 and 3 work on. */
+function showWorkbook(panel, product, data) {
+  state[product].token = data.token;
+
+  const drop = $(".drop", panel);
+  $(".dropTitle", drop).textContent = data.filename;
+  $(".dropSub", drop).textContent = "Click to choose a different workbook";
+
+  const select = $(".sheetSelect", panel);
+  select.innerHTML = data.sheets
+    .map((s) => `<option value="${s}">${s}</option>`)
+    .join("");
+  $(".sheetRow", panel).classList.remove("hidden");
+  $(".sampleRow", panel).classList.remove("hidden");
+  $(".sheetPill", panel).textContent =
+    data.sheets.length > 1 ? `${data.sheets.length} sheets` : "";
+
+  inspect(panel, product, data.sheets[0]);
+}
+
+/* Pick N random rows of the current sheet into a new workbook and switch to it. */
+async function takeSample(panel, product) {
+  const rows = parseInt($(".sampleRows", panel).value, 10);
+  if (!(rows > 0)) {
+    $(".sampleRows", panel).focus();
+    return;
+  }
+  const btn = $(".sampleBtn", panel);
+  btn.disabled = true;
+  btn.textContent = "Sampling…";
+  setChip(panel, "Taking a random sample…", "busy");
+  try {
+    const data = await api("/api/sample", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: state[product].token,
+        sheet: state[product].sheet,
+        rows,
+        product,
+      }),
+    });
+    const link = $(".getSample", panel);
+    link.href = `/api/workbook?token=${encodeURIComponent(data.token)}`;
+    link.classList.remove("hidden");
+    showWorkbook(panel, product, data);
+  } catch (err) {
+    setChip(panel, err.message, "bad");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Take sample";
   }
 }
 

@@ -20,7 +20,7 @@
       </svg>
       <div>
         <strong>Recording Pipeline</strong>
-        <span>Kotak collections</span>
+        <span>Kotak &middot; Bandhan collections</span>
       </div>
     </div>
 
@@ -34,6 +34,9 @@
       </button>
       <button class="tab" data-product="PL" role="tab">
         <span class="segdot"></span>Personal Loan
+      </button>
+      <button class="tab" data-product="BANDHAN" role="tab">
+        <span class="segdot"></span>Bandhan Bank
       </button>
     </div>
 
@@ -75,7 +78,7 @@
           </div>
 
           <label class="drop">
-            <input type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+            <input type="file" accept=".xlsx,.xlsm,.xls,.xlsb,.csv" hidden>
             <span class="dropbadge">
               <svg viewBox="0 0 24 24" class="dropico" aria-hidden="true">
                 <path d="M12 16V4M12 4L7.5 8.5M12 4l4.5 4.5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"
@@ -84,12 +87,19 @@
               </svg>
             </span>
             <strong class="dropTitle">Drop the sheet here</strong>
-            <span class="dropSub">or click to browse &middot; .xlsx / .csv</span>
+            <span class="dropSub">or click to browse &middot; .xlsx / .xlsb / .csv</span>
           </label>
 
           <div class="row hidden sheetRow">
             <label>Sheet</label>
             <select class="sheetSelect"></select>
+          </div>
+
+          <div class="row hidden sampleRow">
+            <label>Random sample</label>
+            <input type="number" class="sampleRows" min="1" placeholder="rows, e.g. 7000">
+            <button class="btn subtle sampleBtn">Take sample</button>
+            <a class="btn subtle hidden getSample" download>Download sample</a>
           </div>
 
           <div class="report hidden"></div>
@@ -188,6 +198,10 @@
         <div class="field">
           <label>Personal Loan</label>
           <input type="text" id="output_pl" spellcheck="false">
+        </div>
+        <div class="field">
+          <label>Bandhan Bank</label>
+          <input type="text" id="output_bandhan" spellcheck="false">
         </div>
       </section>
 

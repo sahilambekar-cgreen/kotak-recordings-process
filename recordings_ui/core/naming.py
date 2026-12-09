@@ -43,7 +43,13 @@ PATTERN_BY_PRODUCT = {
     "TW": "RARDWHEELS_{customer_id}_{stamp}_{phone}_KMBL02120_{did}.mp3",
     "CC": "RARDCCSTC_{customer_id}_{stamp}_{phone}_KMBL02120_{did}.mp3",
     "PL": "{customer_id}_{phone}_{stamp}.mp3",
+    "BANDHAN": "{disposition}_{customer_id}_{stamp}_{phone}_BAN.mp3",
 }
+
+# Bandhan names start with the CDR's Disposition text as written
+# ("Busy", "Call Disconnected").
+def needs_disposition(product):
+    return "{disposition}" in pattern_for(product)
 
 
 def pattern_for(product):
@@ -84,11 +90,21 @@ def is_time_only(value):
 
 # --------------------------------------------------------------- one row ---
 
+def as_text(value):
+    """52220074856805.0 -> '52220074856805'. An id column with a blank cell is
+    read as floats; this keeps the '.0' out of filenames."""
+    if pd.isna(value):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value).strip()
+
+
 def clean(value):
     """Strip characters Windows rejects in a filename. Blank cells become ''."""
     if pd.isna(value):
         return ""
-    return _INVALID_FILENAME_CHARS.sub("", str(value).strip())
+    return _INVALID_FILENAME_CHARS.sub("", as_text(value))
 
 
 def parse_datetime(value):
@@ -139,6 +155,7 @@ def build_filename(row, product):
     hhmmss = call_time_hhmmss(row.get("Call_time"), connect)
 
     name = pattern_for(product).format(
+        disposition=clean(row.get("Disposition")),
         customer_id=clean(row.get("customer_id")),
         stamp=connect.strftime("%Y%m%d") + hhmmss,
         phone=clean(row.get("phone_number")),
@@ -151,7 +168,7 @@ def build_filename(row, product):
 
 def clean_series(s):
     """Vector form of clean()."""
-    text = s.astype(object).where(s.notna(), "").astype(str).str.strip()
+    text = s.map(as_text).where(s.notna(), "").astype(str).str.strip()
     return text.str.replace(_INVALID_FILENAME_CHARS, "", regex=True)
 
 
@@ -206,12 +223,13 @@ def build_filenames(df, product):
     hhmmss = _hhmmss_series(df["Call_time"], connect).fillna("")
 
     pattern = pattern_for(product)
+    dispositions = clean_series(df.get("Disposition", pd.Series("", index=df.index)))
     stamps = connect.dt.strftime("%Y%m%d").fillna("") + hhmmss
     names = pd.Series(
         [
-            pattern.format(customer_id=c, stamp=s, phone=p, did=d)
-            for c, s, p, d in zip(
-                clean_series(df["customer_id"]), stamps,
+            pattern.format(disposition=k, customer_id=c, stamp=s, phone=p, did=d)
+            for k, c, s, p, d in zip(
+                dispositions, clean_series(df["customer_id"]), stamps,
                 clean_series(df["phone_number"]), clean_series(df["did_no"]),
             )
         ],
