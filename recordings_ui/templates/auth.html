@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{{ 'Create account' if mode == 'signup' else 'Sign in' }} · Recording Pipeline</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}">
+</head>
+<body class="auth-body">
+  <main class="auth-page">
+    <a class="auth-brand" href="{{ url_for('login') }}" aria-label="Recording Pipeline">
+      <span class="auth-mark" aria-hidden="true">♫</span>
+      <span><strong>Recording Pipeline</strong><small>Kotak · Bandhan collections</small></span>
+    </a>
+
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="auth-heading">
+        <p class="auth-eyebrow">ACCOUNT ACCESS</p>
+        <h1 id="auth-title">{{ 'Create your account' if mode == 'signup' else 'Welcome back' }}</h1>
+        <p>{{ 'Use your work email to get started.' if mode == 'signup' else 'Sign in to continue to the recording pipeline.' }}</p>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="auth-messages" aria-live="polite">
+            {% for category, message in messages %}
+              {% if category == 'account_exists' %}
+                <p class="auth-message error">{{ message }}
+                  <a class="auth-inline-link" href="{{ url_for('login', next=next_url) if next_url else url_for('login') }}">Go to sign in</a>.
+                </p>
+              {% else %}
+                <p class="auth-message {{ category }}">{{ message }}</p>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <form class="auth-form" method="post" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if next_url %}
+          <input type="hidden" name="next" value="{{ next_url or '' }}">
+        {% endif %}
+
+        {% if mode == 'signup' %}
+          <label for="name">Full name</label>
+          <input id="name" name="name" type="text" autocomplete="name" maxlength="255"
+                 value="{{ name or '' }}" required autofocus>
+        {% endif %}
+
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="email" inputmode="email"
+               maxlength="500" value="{{ email or '' }}" required {% if mode == 'login' %}autofocus{% endif %}>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password"
+               autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}"
+               minlength="{{ 12 if mode == 'signup' else 1 }}" maxlength="128" required>
+
+        {% if mode == 'signup' %}
+          <p class="password-hint">Use at least 12 characters. A longer passphrase is easiest to remember.</p>
+          <label for="confirm_password">Confirm password</label>
+          <input id="confirm_password" name="confirm_password" type="password"
+                 autocomplete="new-password" minlength="12" maxlength="128" required>
+        {% endif %}
+
+        <button class="btn primary auth-submit" type="submit">
+          {{ 'Create account' if mode == 'signup' else 'Sign in' }}
+        </button>
+      </form>
+
+      <p class="auth-switch">
+        {% if mode == 'signup' %}
+          Already have an account? <a href="{{ url_for('login', next=next_url) if next_url else url_for('login') }}">Sign in</a>
+        {% else %}
+          New to the pipeline? <a href="{{ url_for('signup', next=next_url) if next_url else url_for('signup') }}">Create an account</a>
+        {% endif %}
+      </p>
+    </section>
+  </main>
+</body>
+</html>

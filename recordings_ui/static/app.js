@@ -11,7 +11,11 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const fmt = (n) => Number(n).toLocaleString();
 
 async function api(url, opts = {}) {
-  const res = await fetch(url, opts);
+  const headers = new Headers(opts.headers || {});
+  if (opts.method && opts.method.toUpperCase() !== "GET") {
+    headers.set("X-CSRFToken", $("meta[name='csrf-token']").content);
+  }
+  const res = await fetch(url, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
@@ -27,7 +31,9 @@ function secs(s) {
 /* ------------------------------------------------------------------ boot */
 
 async function boot() {
-  config = await api("/api/config");
+  config = window.IS_AUTHENTICATED
+    ? await api("/api/config")
+    : (window.PUBLIC_CONFIG || {});
 
   const panels = $("#panels");
   Object.keys(PRODUCTS).forEach((product) => {
@@ -55,9 +61,46 @@ async function boot() {
   });
 
   wireSettings();
+  wireAuthGate();
   paintOutputPaths();
   moveThumb();
   addEventListener("resize", moveThumb);
+}
+
+function wireAuthGate() {
+  if (window.IS_AUTHENTICATED) return;
+
+  const backdrop = $("#authGate");
+  const open = () => {
+    backdrop.classList.remove("hidden");
+    $("#closeAuthGate").focus();
+  };
+  const close = () => backdrop.classList.add("hidden");
+  const guardedControls = "#openSettings, #panels .drop, #panels button, #panels a[download], #panels select, #panels input";
+
+  // Capture these events before the panel handlers or the file input can act.
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(guardedControls)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    open();
+  }, true);
+  ["change", "drop"].forEach((eventName) => {
+    document.addEventListener(eventName, (event) => {
+      if (!event.target.closest("#panels")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      open();
+    }, true);
+  });
+
+  $("#closeAuthGate").onclick = close;
+  backdrop.addEventListener("click", (event) => {
+    if (event.target === backdrop) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !backdrop.classList.contains("hidden")) close();
+  });
 }
 
 /* Slide the segmented-control highlight under the active tab. */

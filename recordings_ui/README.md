@@ -19,6 +19,26 @@ python app.py
 The browser opens at <http://127.0.0.1:5000>. Everything runs on your machine;
 nothing is uploaded anywhere.
 
+## Local account database
+
+The sign-up and login pages use the PostgreSQL `users` table. Create the
+`recordings_ui` database in pgAdmin and run
+`database/02_create_users_table.sql` in that database if you have not already.
+Copy `.env.example` to `.env`, then set `DATABASE_URL` to your local PostgreSQL
+connection URL and replace `FLASK_SECRET_KEY` with a long random value. Keep
+`.env` private; it is excluded from version control. The app reads it at startup.
+If the secret is omitted, a secure temporary value is generated for that run;
+sessions will be signed out after restarting the app.
+
+Sign-up validates email syntax, normalizes addresses to lowercase, enforces a
+12–128 character password, and stores a Werkzeug scrypt password hash. Login
+uses generic invalid-credential messages, rate limits sign-up and login, and
+uses CSRF-protected forms and session cookies. New accounts are active with
+`kyc_status = 'pending'`; pending KYC does not block login in this first phase.
+Email ownership verification is not sent yet because no mail service is
+configured. The login flow accepts active accounts and rejects inactive or
+deleted ones.
+
 ## The flow
 
 Two independent tabs, **TW** and **CC**. Each does the same three steps, and they
